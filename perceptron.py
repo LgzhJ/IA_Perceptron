@@ -232,46 +232,75 @@ def entrainement_sequentiel(motifs, poids, learning_rate=0.01, nb_epoques_max=10
 #entrainer(learning_rate=0.01)
 #afficher_poids(poids, "Poids après apprentissage")
 
-def motif_bruite(p, motif, n=1):
+def graphe_generalisation(poids, motifs, cibles, max_p, n=100, graine=67, noms=None):
     """
-    Retourne une liste de n copies bruitées du motif.
-    Chaque pixel à 1 passe à 0 avec une probabilité p ; les pixels à 0 restent
-    inchangés. Le motif d'entrée n'est pas modifié.
+    Pour chaque motif, bruite n fois le motif avec une probabilité p (de 0 à max_p,
+    avec un pas de 0.1), passe chaque version bruitée dans le réseau, compare la sortie à la
+    cible et trace le taux de reconnaissance en fonction de p.
 
-    :param p: probabilité qu'un pixel à 1 soit mis à 0
-    :param motif: le motif donné (grille 5x5)
-    :param n: le nombre de motifs bruités à générer (1 par défaut)
-    :return: une liste de n motifs, chacun avec un bruit différent
-    """
-    motifs_bruites = []
-    for _ in range(n):
-        m = copy.deepcopy(motif)
-        for i in range(5):
-            for j in range(5):
-                if m[i][j] == 1 and random.uniform(0, 1) <= p:
-                    m[i][j] = 0
-        motifs_bruites.append(m)
-    return motifs_bruites
-
-
-def test_generalisation(poids ,motif, p, n, graine=67):
-    """
-    Bruite n fois le motif avec une probabilité p et passe chaque version
-    dans le réseau.
-    Affiche la sortie binaire du réseau sur chaque motif bruité.
-
-    :param poids: tableau de forme (2, 5, 5) ; poids[k] contient les poids du neurone k
-    :param motif: le motif de départ à bruiter
-    :param p: probabilité qu'un pixel à 1 soit mis à 0
-    :param n: le nombre de motifs bruités à tester
-    :param graine: graine du générateur aléatoire pour reproduire les tests (par défaut 67)
+    :param poids: poids[k] contient les poids du neurone k
+    :param motifs: liste des motifs de départ
+    :param cibles: liste des sorties attendues
+    :param max_p: valeur maximale de p (incluse)
+    :param n: nombre de motifs bruités par valeur de p
+    :param graine: graine du générateur aléatoire (par défaut 67)
+    :param noms: noms des courbes, ex. ["A", "C"]
     :return: None
     """
     if graine is not None:
         random.seed(graine)
-    motifs_bruites = motif_bruite(p, motif, n)
-    afficher_motifs(motifs_bruites, [f"Essai {k+1}" for k in range(n)])
-    for m in motifs_bruites:
-        print(propagation(m, poids))
 
-#test_generalisation(motif_A, 0.2, 5)
+    if noms is None:
+        noms = []
+        for k in range(len(motifs)):
+            noms.append("Motif " + str(k + 1))
+
+    # Liste des probas p : 0, 0.1, 0.2, ... jusqu'à max_p
+    valeurs_p = []
+    i = 0
+    while round(i * 0.1, 1) <= max_p:
+        valeurs_p.append(round(i * 0.1, 1))
+        i = i + 1
+
+    for motif, y_cible, nom in zip(motifs, cibles, noms):
+
+        taux_de_reconnaissance = []
+
+        for p in valeurs_p:
+            sorties = []
+
+            # On génère n motifs bruités
+            for _ in range(n):
+                motif_bruite = copy.deepcopy(motif)
+
+                # Chaque pixel à 1 passe à 0 avec la probabilité p
+                for i in range(5):
+                    for j in range(5):
+                        if motif_bruite[i][j] == 1 and random.uniform(0, 1) <= p:
+                            motif_bruite[i][j] = 0
+
+                # On passe le motif bruité dans le réseau et on stocke la sortie
+                sortie = propagation(motif_bruite, poids)
+                sorties.append((sortie))
+
+            # Compte les sorties égales à la cible
+            nombre_de_reussites = 0
+            for sortie in sorties:
+                if sortie == y_cible:
+                    nombre_de_reussites = nombre_de_reussites + 1
+
+            taux = 100 * nombre_de_reussites / n
+            taux_de_reconnaissance.append(taux)
+
+        # Tracer la courbe de ce motif
+        plt.plot(valeurs_p, taux_de_reconnaissance, marker="o", label=nom)
+
+    plt.xlabel("Probabilité de bruit p")
+    plt.ylabel("Taux de reconnaissance (%)")
+    plt.title("Généralisation (" + str(n) + " essais par valeur de p)")
+    plt.ylim(0, 105)
+    plt.grid(True)
+    plt.legend()
+    plt.show()
+
+# graphe_generalisation(poids, [motif_A, motif_C], [[1, 0], [0, 1]], 1.0, n=200, noms=["A", "C"])
