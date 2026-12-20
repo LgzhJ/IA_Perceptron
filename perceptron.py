@@ -91,16 +91,23 @@ def propagation(motif, poids, theta=1):
     :param motif: tableau 2D de taille 5x5 (pixel noir = 1, pixel blanc = 0)
     :param poids: tableau de forme (2, 5, 5) ; poids[k] contient les poids du neurone k
     :param theta: seuil d'activation, commun aux deux neurones (par défaut : 1)
-    :return: liste de deux valeurs [s0, s1], chacune valant 0 ou 1 ([0, 0], [1, 0], [0, 1] ou [1, 1])
+    :return: un tuple (output, potentiel) :
+             - output : liste de deux entiers (0 ou 1), la sortie binaire du réseau
+               [sortie du neurone A, sortie du neurone C]
+             - potentiel : liste de deux réels, le potentiel de chaque neurone
+               [potentiel du neurone A, potentiel du neurone C], c'est-à-dire
+               la somme pondérée moins theta (la sortie vaut 1 si ce potentiel est >= 0)
     """
+    potentiel = []
     output = [0, 0]
     for k in range(2):
         for i in range(5):
             for j in range(5):
                 output[k] += poids[k][i][j] * motif[i][j]
         output[k] -= theta
-        output[k] = 1 if output[k] > 0 else 0
-    return output
+        potentiel.append(output[k])
+        output[k] = 1 if output[k] >= 0 else 0
+    return output, potentiel
 
 def apprentissage(motif, poids, y_cible, mu_lr):
     """
@@ -114,7 +121,7 @@ def apprentissage(motif, poids, y_cible, mu_lr):
     :param poids: tableau de forme (2, 5, 5) ; poids[k] contient les poids du neurone k
     :param y_cible: sortie attendue, liste de deux valeurs [c0, c1] valant 0 ou 1
     :param mu_lr: taux d'apprentissage
-    :return: la sortie y calculée avant la mise à jour des poids (liste [s0, s1])
+    :return: la sortie y calculée avant la mise à jour : tuple[output, potentiel]
     """
     y = propagation(motif, poids, theta=1)
     for k in range(2):
@@ -158,18 +165,23 @@ def entrainement_alterne(motifs, poids, learning_rate=0.01, nb_epoques_max=100):
     :return: None
     """
     erreurs_A, erreurs_C = [], []
+    potentiels_A, potentiels_C = [], []
     epoque = 0
     err_A, err_C = 1, 1
 
     while (err_A != 0 or err_C != 0) and epoque < nb_epoques_max:
         yA = apprentissage(motifs[0], poids, [1, 0], learning_rate)
+        print(f" Sortie du neurone A, à l'époque {epoque} : {yA[0]}, potentiel : {yA[1]}")
         yC = apprentissage(motifs[1], poids, [0, 1], learning_rate)
+        print(f" Sortie du neurone C, à l'époque {epoque} : {yC[0]}, potentiel : {yC[1]}")
 
-        err_A = calcul_erreur([1, 0], yA)
-        err_C = calcul_erreur([0, 1], yC)
+        err_A = calcul_erreur([1, 0], yA[0])
+        err_C = calcul_erreur([0, 1], yC[0])
 
         erreurs_A.append(err_A)
         erreurs_C.append(err_C)
+        potentiels_A.append(yA[1])
+        potentiels_C.append(yC[1])
 
         epoque += 1
 
@@ -178,12 +190,32 @@ def entrainement_alterne(motifs, poids, learning_rate=0.01, nb_epoques_max=100):
     else:
         print("Pas de convergence dans la limite fixée")
 
-    plt.plot(erreurs_A, label="Motif A")
-    plt.plot(erreurs_C, label="Motif C")
-    plt.xticks(range(epoque))
-    plt.xlabel("Époque")
-    plt.ylabel("Erreur")
-    plt.legend()
+    # Conversion en tableaux de forme (nb_epoques, 2)
+    potentiels_A = np.array(potentiels_A)
+    potentiels_C = np.array(potentiels_C)
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
+
+    # Graphique 1 : erreurs
+    axes[0].plot(erreurs_A, marker=".", label="Motif A")
+    axes[0].plot(erreurs_C, marker=".", label="Motif C")
+    axes[0].set_title("Erreur")
+    axes[0].set_ylabel("Erreur")
+
+    # Grapheque 2 : potentiels
+    axes[1].plot(potentiels_A[:, 0], marker=".", label="Motif A : neurone A")
+    axes[1].plot(potentiels_A[:, 1], marker=".", label="Motif A : neurone C")
+    axes[1].plot(potentiels_C[:, 0], marker=".", label="Motif C : neurone A")
+    axes[1].plot(potentiels_C[:, 1], marker=".", label="Motif C : neurone C")
+    axes[1].set_title("Potentiels")
+    axes[1].set_ylabel("Potentiel")
+
+    for ax in axes:
+        ax.set_xticks(range(epoque))
+        ax.set_xlabel("Époque")
+        ax.legend()
+
+    plt.tight_layout()
     plt.show()
 
 
@@ -200,32 +232,61 @@ def entrainement_sequentiel(motifs, poids, learning_rate=0.01, nb_epoques_max=10
     :return: None
     """
     erreurs_A, erreurs_C = [], []
+    potentiels_A, potentiels_C = [], []
+    epoque = 0
 
     # Phase 1 : apprentissage de A
     err_A = 1
-    while err_A != 0 and len(erreurs_A) < nb_epoques_max:
+    while err_A != 0 and epoque < nb_epoques_max:
         yA = apprentissage(motifs[0], poids, [1, 0], learning_rate)
-        err_A = calcul_erreur([1, 0], yA)
+        print(f" Sortie du neurone A, à l'époque {epoque} : {yA[0]}, potentiel : {yA[1]}")
+        err_A = calcul_erreur([1, 0], yA[0])
         erreurs_A.append(err_A)
+        potentiels_A.append(yA[1])
+        epoque += 1
 
     # Phase 2 : apprentissage de C
     err_C = 1
-    while err_C != 0 and len(erreurs_C) < nb_epoques_max:
+    while err_C != 0 and epoque < nb_epoques_max:
         yC = apprentissage(motifs[1], poids, [0, 1], learning_rate)
-        err_C = calcul_erreur([0, 1], yC)
+        print(f" Sortie du neurone C, à l'époque {epoque} : {yC[0]}, potentiel : {yC[1]}")
+        err_C = calcul_erreur([0, 1], yC[0])
         erreurs_C.append(err_C)
+        potentiels_C.append(yC[1])
+        epoque += 1
 
     print(f"A : {'convergence' if err_A == 0 else 'pas de convergence'} après {len(erreurs_A)} présentations")
     print(f"C : {'convergence' if err_C == 0 else 'pas de convergence'} après {len(erreurs_C)} présentations")
 
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3))
-    axes[0].plot(erreurs_A)
-    axes[0].set_title("Phase 1 : motif A")
-    axes[1].plot(erreurs_C)
-    axes[1].set_title("Phase 2 : motif C")
+    n_A, n_C = len(erreurs_A), len(erreurs_C)
+    x_A = range(n_A)
+    x_C = range(n_A, n_A + n_C)
+
+    potentiels_A = np.array(potentiels_A)  # forme (n_A, 2)
+    potentiels_C = np.array(potentiels_C)  # forme (n_C, 2)
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
+
+    # Graphique 1 : erreurs
+    axes[0].plot(x_A, erreurs_A, marker=".", label="Motif A")
+    axes[0].plot(x_C, erreurs_C, marker=".", label="Motif C")
+    axes[0].set_title("Erreur")
+    axes[0].set_ylabel("Erreur")
+
+    # Graphique 2 : potentiels
+    axes[1].plot(x_A, potentiels_A[:, 0], marker=".", label="Motif A : neurone A")
+    axes[1].plot(x_A, potentiels_A[:, 1], marker=".", label="Motif A : neurone C")
+    axes[1].plot(x_C, potentiels_C[:, 0], marker=".", label="Motif C : neurone A")
+    axes[1].plot(x_C, potentiels_C[:, 1], marker=".", label="Motif C : neurone C")
+    axes[1].set_title("Potentiels")
+    axes[1].set_ylabel("Potentiel")
+
     for ax in axes:
+        ax.axvline(n_A - 0.5, color="gray", linestyle="--")  # changement de phase
+        ax.set_xticks(range(n_A + n_C))
         ax.set_xlabel("Époque")
-        ax.set_ylabel("Erreur")
+        ax.legend()
+
     plt.tight_layout()
     plt.show()
 
@@ -273,15 +334,15 @@ def graphe_generalisation(poids, motifs, cibles, max_p, n=100, graine=67, noms=N
             for _ in range(n):
                 motif_bruite = copy.deepcopy(motif)
 
-                # Chaque pixel à 1 passe à 0 avec la probabilité p
+                # chaque pixel à 1 passe à 0 avec la probabilité p
                 for i in range(5):
                     for j in range(5):
                         if motif_bruite[i][j] == 1 and random.uniform(0, 1) <= p:
                             motif_bruite[i][j] = 0
 
-                # On passe le motif bruité dans le réseau et on stocke la sortie
-                sortie = propagation(motif_bruite, poids)
-                sorties.append((sortie))
+                # passe le motif bruité dans le réseau et on stocke la sortie
+                sortie = propagation(motif_bruite, poids)[0]
+                sorties.append(sortie)
 
             # Compte les sorties égales à la cible
             nombre_de_reussites = 0
@@ -292,7 +353,7 @@ def graphe_generalisation(poids, motifs, cibles, max_p, n=100, graine=67, noms=N
             taux = 100 * nombre_de_reussites / n
             taux_de_reconnaissance.append(taux)
 
-        # Tracer la courbe de ce motif
+        # Trace la courbe du motif
         plt.plot(valeurs_p, taux_de_reconnaissance, marker="o", label=nom)
 
     plt.xlabel("Probabilité de bruit p")
