@@ -123,13 +123,14 @@ def apprentissage(motif, poids, y_cible, mu_lr):
     :param mu_lr: taux d'apprentissage
     :return: la sortie y calculée avant la mise à jour : tuple[output, potentiel]
     """
-    y = propagation(motif, poids, theta=1)
+    output_propagation = propagation(motif, poids, theta=1)
+    y = output_propagation[0]
     for k in range(2):
         erreur = y_cible[k] - y[k]
         for i in range(5):
             for j in range(5):
                 poids[k][i][j] += mu_lr * erreur * motif[i][j]
-    return y
+    return output_propagation
 
 def calcul_erreur(target, output):
     """
